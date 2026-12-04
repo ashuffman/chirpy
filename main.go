@@ -16,6 +16,8 @@ type apiConfig struct {
 	fileserverHits atomic.Int32
 	db             *database.Queries
 	platform       string
+	secret         string
+	defaultExp     int
 }
 
 func main() {
@@ -34,10 +36,17 @@ func main() {
 	}
 	dbQueries := database.New(dbConn)
 
+	secret := os.Getenv("SECRET")
+	if secret == "" {
+		log.Fatal(".env must contain SECRET")
+	}
+
 	apiCfg := apiConfig{
 		fileserverHits: atomic.Int32{},
 		db:             dbQueries,
 		platform:       os.Getenv("PLATFORM"),
+		secret:         secret,
+		defaultExp:     3600,
 	}
 
 	mux := http.NewServeMux()
@@ -49,7 +58,8 @@ func main() {
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
 
-	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUser)
+	mux.HandleFunc("POST /api/users", apiCfg.handlerUsersCreate)
+	mux.HandleFunc("POST /api/login", apiCfg.handlerLogin)
 
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsCreate)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerChirpsGet)
