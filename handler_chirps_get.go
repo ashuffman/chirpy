@@ -3,28 +3,50 @@ package main
 import (
 	"net/http"
 
+	"github.com/ashuffman/chirpy/internal/database"
 	"github.com/google/uuid"
 )
 
-func (cfg *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
-	dbChirps, err := cfg.db.GetAllChirps(r.Context())
+func authorIDFromRequest(r *http.Request) (uuid.UUID, error) {
+	authorIDString := r.URL.Query().Get("author_id")
+	if authorIDString == "" {
+		return uuid.Nil, nil
+	}
+	authorID, err := uuid.Parse(authorIDString)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
+		return uuid.Nil, err
+	}
+	return authorID, nil
+}
+
+func (cfg *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
+	authorID, err := authorIDFromRequest(r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid Author ID", err)
 		return
 	}
 
-	var feed []Chirp
+	var dbChirps []database.Chirp
+
+	if authorID == uuid.Nil {
+		dbChirps, err = cfg.db.GetChirpsByAuthorID(r.Context(), authorID)
+	} else {
+		dbChirps, err = cfg.db.GetAllChirps(r.Context())
+	}
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
+	}
+
+	chirps := []Chirp{}
 	for _, dbChirp := range dbChirps {
-		feed = append(feed, Chirp{
+		chirps = append(chirps, Chirp{
 			ID:        dbChirp.ID,
 			CreatedAt: dbChirp.CreatedAt,
-			UpdatedAt: dbChirp.UpdatedAt,
+			UpdatedAt: dbChirp.CreatedAt,
 			UserID:    dbChirp.UserID,
 			Body:      dbChirp.Body,
 		})
 	}
-
-	respondWithJSON(w, http.StatusOK, feed)
 }
 
 func (cfg *apiConfig) handlerChirpsIDGet(w http.ResponseWriter, r *http.Request) {
