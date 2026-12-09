@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"sort"
 
 	"github.com/ashuffman/chirpy/internal/database"
 	"github.com/google/uuid"
@@ -28,13 +29,14 @@ func (cfg *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 
 	var dbChirps []database.Chirp
 
-	if authorID == uuid.Nil {
+	if authorID != uuid.Nil {
 		dbChirps, err = cfg.db.GetChirpsByAuthorID(r.Context(), authorID)
 	} else {
 		dbChirps, err = cfg.db.GetAllChirps(r.Context())
 	}
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve chirps", err)
+		return
 	}
 
 	chirps := []Chirp{}
@@ -47,6 +49,15 @@ func (cfg *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 			Body:      dbChirp.Body,
 		})
 	}
+
+	sortString := r.URL.Query().Get("sort")
+	if sortString == "desc" {
+		sort.Slice(chirps, func(i, j int) bool {
+			return chirps[i].CreatedAt.After(chirps[j].CreatedAt)
+		})
+	}
+
+	respondWithJSON(w, http.StatusOK, chirps)
 }
 
 func (cfg *apiConfig) handlerChirpsIDGet(w http.ResponseWriter, r *http.Request) {
